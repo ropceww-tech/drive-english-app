@@ -1,0 +1,114 @@
+import { gradeAndContinue, type ConversationTurn } from '../services/claude'
+import { speak, speakKorean, slowDown, resetRateOverride } from '../services/tts'
+import { listenOnce } from '../services/stt'
+import { matchVoiceCommand } from '../services/voiceCommands'
+import { stepDown, stepUp } from '../level'
+import type { SessionUI } from '../ui/screens'
+import type { Level, TurnRecord } from '../types'
+
+export interface MainSessionOutcome {
+  endLevel: Level
+  turns: TurnRecord[]
+}
+
+const ROLLING_WINDOW = 4
+const LEVEL_UP_THRESHOLD = 0.3
+const LEVEL_DOWN_THRESHOLD = 1.5
+const MAX_CONSECUTIVE_NO_RESPONSE = 2
+
+export async function runMainSession(initialLevel: Level, ui: SessionUI): Promise<MainSessionOutcome> {
+  resetRateOverride()
+  let level = initialLevel
+  const turns: TurnRecord[] = []
+  const history: ConversationTurn[] = []
+  const errorWindow: number[] = []
+  let noResponseStreak = 0
+
+  ui.setStatus('학습 세션')
+  const opening = await gradeAndContinue(level, [], '(세션 시작, 첫 질문을 만들어줘)')
+  let currentQuestion = opening.nextQuestion
+  ui.setQuestion(currentQuestion)
+  await speak(currentQuestion, level)
+
+  while (true) {
+    const { transcript, noResponse } = await listenOnce()
+    ui.setAnswer(transcript)
+
+    if (noResponse) {
+      noResponseStreak += 1
+      turns.push({
+        question: currentQuestion,
+        answer: '',
+        correctedSentence: '',
+        errorCount: 0,
+        level,
+        noResponse: true,
+        timestamp: Date.now(),
+      })
+      if (noResponseStreak < MAX_CONSECUTIVE_NO_RESPONSE) {
+        await speak(currentQuestion, level)
+        continue
+      }
+      // 두 번 연속 무응답 — 같은 질문을 계속 반복하지 않고 새 질문으로 넘어간다.
+      const result = await gradeAndContinue(level, history, '(no response)')
+      currentQuestion = result.nextQuestion
+      noResponseStreak = 0
+      ui.setQuestion(currentQuestion)
+      await speak(currentQuestion, level)
+      continue
+    }
+    noResponseStreak = 0
+
+    const command = matchVoiceCommand(transcript)
+    if (command === 'stop') {
+      return { endLevel: level, turns }
+    }
+    if (command === 'repeat') {
+      await speak(currentQuestion, level)
+      continue
+    }
+    if (command === 'slower') {
+      const newRate = slowDown(level)
+      ui.setStatus(`속도 조정 (${newRate.toFixed(2)}x)`)
+      await speak(currentQuestion, level)
+      continue
+    }
+    if (command === 'easier') {
+      level = stepDown(level)
+      await speakKorean('레벨을 조금 낮췄어요.')
+      await speak(currentQuestion, level)
+      continue
+    }
+
+    const result = await gradeAndContinue(level, history, transcript)
+    history.push({ question: currentQuestion, answer: transcript })
+    turns.push({
+      question: currentQuestion,
+      answer: transcript,
+      correctedSentence: result.correctedSentence,
+      errorCount: result.errorCount,
+      level,
+      noResponse: false,
+      timestamp: Date.now(),
+    })
+
+    errorWindow.push(result.errorCount)
+    if (errorWindow.length > ROLLING_WINDOW) errorWindow.shift()
+    if (errorWindow.length === ROLLING_WINDOW) {
+      const avg = errorWindow.reduce((a, b) => a + b, 0) / errorWindow.length
+      if (avg <= LEVEL_UP_THRESHOLD && level !== 'B1+') {
+        level = stepUp(level)
+        await speakKorean('레벨을 조금 높였어요.')
+        errorWindow.length = 0
+      } else if (avg >= LEVEL_DOWN_THRESHOLD && level !== 'A1') {
+        level = stepDown(level)
+        await speakKorean('레벨을 조금 낮췄어요.')
+        errorWindow.length = 0
+      }
+    }
+
+    currentQuestion = result.nextQuestion
+    ui.setQuestion(currentQuestion)
+    await speak(`${result.correctedSentence} ${result.nextQuestion}`, level)
+  }
+}

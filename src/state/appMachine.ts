@@ -7,14 +7,30 @@ import { runPlacementTest } from '../flows/placementTest'
 import { runMainSession } from '../flows/mainSession'
 import type { Level, TurnRecord } from '../types'
 
-async function requestMicPermission(): Promise<boolean> {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    stream.getTracks().forEach((t) => t.stop())
-    return true
-  } catch {
-    return false
-  }
+const MIC_PERMISSION_TIMEOUT_MS = 8_000
+
+// Some mobile browsers never settle the getUserMedia() promise even after the
+// user taps "Allow" in the permission dialog. When that happens the whole app
+// looks frozen. Treat a timeout as "unknown" and proceed anyway - the speech
+// recognition API will request microphone access again on its own.
+function requestMicPermission(): Promise<'granted' | 'denied' | 'unknown'> {
+    return new Promise((resolve) => {
+          let settled = false
+          const finish = (result: 'granted' | 'denied' | 'unknown') => {
+                  if (settled) return
+                  settled = true
+                  window.clearTimeout(timeoutId)
+                  resolve(result)
+          }
+          const timeoutId = window.setTimeout(() => finish('unknown'), MIC_PERMISSION_TIMEOUT_MS)
+          navigator.mediaDevices
+            .getUserMedia({ audio: true })
+            .then((stream) => {
+                      stream.getTracks().forEach((t) => t.stop())
+                      finish('granted')
+            })
+            .catch(() => finish('denied'))
+    })
 }
 
 export function runApp(root: HTMLElement): void {
@@ -36,8 +52,8 @@ export function runApp(root: HTMLElement): void {
       return
     }
 
-    const granted = await requestMicPermission()
-    if (!granted) {
+    const permission = await requestMicPermission()
+    if (permission === 'denied') {
       renderUnsupported(root, '마이크 권한이 필요해요. 브라우저 설정에서 마이크를 허용해주세요.', showHome)
       return
     }

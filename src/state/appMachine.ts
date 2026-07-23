@@ -5,7 +5,17 @@ import { getSavedLevel, saveLevel } from '../storage/userLevel'
 import { saveSessionLog } from '../storage/sessionLog'
 import { runPlacementTest } from '../flows/placementTest'
 import { runMainSession } from '../flows/mainSession'
-import type { Level, TurnRecord } from '../types'
+import type { Level, SessionLog, TurnRecord } from '../types'
+
+// IndexedDB can also be blocked in some browser contexts. A logging failure
+// should never take the whole session down, so it's swallowed here.
+async function safeSaveSessionLog(log: SessionLog): Promise<void> {
+  try {
+    await saveSessionLog(log)
+  } catch (err) {
+    console.error('drive-english failed to save session log:', err)
+  }
+}
 
 const MIC_PERMISSION_TIMEOUT_MS = 8_000
 
@@ -14,23 +24,23 @@ const MIC_PERMISSION_TIMEOUT_MS = 8_000
 // looks frozen. Treat a timeout as "unknown" and proceed anyway - the speech
 // recognition API will request microphone access again on its own.
 function requestMicPermission(): Promise<'granted' | 'denied' | 'unknown'> {
-    return new Promise((resolve) => {
-          let settled = false
-          const finish = (result: 'granted' | 'denied' | 'unknown') => {
-                  if (settled) return
-                  settled = true
-                  window.clearTimeout(timeoutId)
-                  resolve(result)
-          }
-          const timeoutId = window.setTimeout(() => finish('unknown'), MIC_PERMISSION_TIMEOUT_MS)
-          navigator.mediaDevices
-            .getUserMedia({ audio: true })
-            .then((stream) => {
-                      stream.getTracks().forEach((t) => t.stop())
-                      finish('granted')
-            })
-            .catch(() => finish('denied'))
-    })
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (result: 'granted' | 'denied' | 'unknown') => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timeoutId)
+      resolve(result)
+    }
+    const timeoutId = window.setTimeout(() => finish('unknown'), MIC_PERMISSION_TIMEOUT_MS)
+    navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then((stream) => {
+        stream.getTracks().forEach((t) => t.stop())
+        finish('granted')
+      })
+      .catch(() => finish('denied'))
+  })
 }
 
 export function runApp(root: HTMLElement): void {
@@ -67,17 +77,25 @@ export function runApp(root: HTMLElement): void {
       } else {
         await runMain(savedLevel)
       }
-    } finally {
+    } catch (err) {
+      // An uncaught exception used to leave the screen looking completely frozen
+      // with no feedback at all. Log it and show the real error message on screen
+      // so the next failure is immediately diagnosable.
+      console.error('drive-english session error:', err)
       await disableWakeLock()
-      showHome()
+      const message = err instanceof Error ? err.message : String(err)
+      renderUnsupported(root, `Something went wrong: ${message}`, showHome)
+      return
     }
+    await disableWakeLock()
+    showHome()
   }
 
   async function runPlacement(): Promise<void> {
     const ui = renderSession(root, '레벨 테스트')
     const startedAt = Date.now()
     const outcome = await runPlacementTest(ui)
-    await saveSessionLog({
+    await safeSaveSessionLog({
       type: 'placement',
       startedAt,
       endedAt: Date.now(),
@@ -95,7 +113,7 @@ export function runApp(root: HTMLElement): void {
     const startedAt = Date.now()
     const outcome = await runMainSession(level, ui)
     if (outcome.endLevel !== level) saveLevel(outcome.endLevel)
-    await saveSessionLog({
+    await safeSaveSessionLog({
       type: 'main',
       startedAt,
       endedAt: Date.now(),

@@ -13,17 +13,43 @@ const LEVEL_LABELS: Record<Level, string> = {
   'B1+': 'B1+ · 중상급',
 }
 
-export function renderHome(root: HTMLElement, onStart: () => void, onVocab: () => void): void {
+export function renderHome(
+  root: HTMLElement,
+  savedLevel: Level | null,
+  onStart: () => void,
+  onVocab: () => void,
+  onResetLevel: () => void,
+): void {
+  const conversationTitle = savedLevel ? '영어 회화 연습' : '레벨 테스트'
+  const conversationDesc = savedLevel
+    ? `음성으로 대화 연습 (현재 레벨: ${LEVEL_LABELS[savedLevel]})`
+    : '5~7문장으로 내 레벨부터 확인해요 (마이크 필요)'
+
   root.innerHTML = `
     <div class="screen screen-home">
       <h1>운전 중 영어회화</h1>
-      <button id="start-btn" class="start-btn">시작</button>
-      <p class="hint">시작을 누르면 마이크 권한을 한 번 요청합니다.<br />세션 중에는 음성으로만 진행돼요.</p>
-      <button id="vocab-btn" class="secondary-btn">단어 공부 (마이크 불필요)</button>
+      <div class="category-list">
+        <button id="start-btn" class="category-card category-card-accent">
+          <span class="category-icon">🎙️</span>
+          <span class="category-text">
+            <span class="category-title">${conversationTitle}</span>
+            <span class="category-desc">${conversationDesc}</span>
+          </span>
+        </button>
+        <button id="vocab-btn" class="category-card">
+          <span class="category-icon">📖</span>
+          <span class="category-text">
+            <span class="category-title">단어 공부</span>
+            <span class="category-desc">탭으로만 진행 (마이크 불필요)</span>
+          </span>
+        </button>
+      </div>
+      ${savedLevel ? '<button id="reset-level-btn" class="text-link">레벨 다시 측정하기</button>' : ''}
     </div>
   `
   root.querySelector<HTMLButtonElement>('#start-btn')!.addEventListener('click', onStart, { once: true })
   root.querySelector<HTMLButtonElement>('#vocab-btn')!.addEventListener('click', onVocab, { once: true })
+  root.querySelector<HTMLButtonElement>('#reset-level-btn')?.addEventListener('click', onResetLevel, { once: true })
 }
 
 export function renderVocabLevelSelect(

@@ -15,6 +15,14 @@ export function renderHome(root: HTMLElement, onStart: () => void): void {
   root.querySelector<HTMLButtonElement>('#start-btn')!.addEventListener('click', onStart, { once: true })
 }
 
+export function renderLoading(root: HTMLElement, message: string): void {
+  root.innerHTML = `
+    <div class="screen screen-loading">
+      <p class="hint">${message}</p>
+    </div>
+  `
+}
+
 export function renderUnsupported(root: HTMLElement, message: string, onBack: () => void): void {
   root.innerHTML = `
     <div class="screen screen-error">

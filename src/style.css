@@ -99,3 +99,27 @@ html, body {
 .screen-error h2 {
   color: var(--accent);
 }
+
+.secondary-btn {
+  font-size: 1rem;
+  padding: 12px 28px;
+  border-radius: 999px;
+  border: 1px solid var(--muted);
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.secondary-btn:active {
+  filter: brightness(0.9);
+}
+
+.vocab-actions {
+  display: flex;
+  gap: 16px;
+}
+
+.start-btn-dim {
+  background: var(--muted);
+  color: #1c1200;
+}

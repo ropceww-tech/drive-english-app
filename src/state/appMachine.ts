@@ -1,7 +1,7 @@
 import { renderHome, renderLoading, renderSession, renderUnsupported, renderVocabLevelSelect } from '../ui/screens'
 import { isSttSupported } from '../services/stt'
 import { enableWakeLock, disableWakeLock } from '../services/wakeLock'
-import { getSavedLevel, saveLevel } from '../storage/userLevel'
+import { clearSavedLevel, getSavedLevel, saveLevel } from '../storage/userLevel'
 import { saveSessionLog } from '../storage/sessionLog'
 import { runPlacementTest } from '../flows/placementTest'
 import { runMainSession } from '../flows/mainSession'
@@ -50,6 +50,7 @@ export function runApp(root: HTMLElement): void {
   function showHome(): void {
     renderHome(
       root,
+      getSavedLevel(),
       () => {
         void startSession()
       },
@@ -61,6 +62,10 @@ export function runApp(root: HTMLElement): void {
           },
           showHome,
         )
+      },
+      () => {
+        clearSavedLevel()
+        showHome()
       },
     )
   }

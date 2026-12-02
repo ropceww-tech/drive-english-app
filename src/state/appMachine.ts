@@ -1,4 +1,4 @@
-import { renderHome, renderSession, renderUnsupported } from '../ui/screens'
+import { renderHome, renderLoading, renderSession, renderUnsupported } from '../ui/screens'
 import { isSttSupported } from '../services/stt'
 import { enableWakeLock, disableWakeLock } from '../services/wakeLock'
 import { getSavedLevel, saveLevel } from '../storage/userLevel'
@@ -62,13 +62,20 @@ export function runApp(root: HTMLElement): void {
       return
     }
 
+    // Tapping "시작" used to leave the home screen visually unchanged while mic
+    // permission + wake lock were being requested (up to ~13s combined timeout),
+    // which looked identical to a frozen app. Show progress immediately instead.
+    renderLoading(root, '마이크 권한 요청 중...')
+
     const permission = await requestMicPermission()
     if (permission === 'denied') {
       renderUnsupported(root, '마이크 권한이 필요해요. 브라우저 설정에서 마이크를 허용해주세요.', showHome)
       return
     }
 
+    renderLoading(root, '화면 유지 설정 중...')
     await enableWakeLock()
+    renderLoading(root, '레벨 확인 중...')
 
     try {
       const savedLevel = getSavedLevel()

@@ -16,6 +16,14 @@ const LEVEL_UP_THRESHOLD = 0.3
 const LEVEL_DOWN_THRESHOLD = 1.5
 const MAX_CONSECUTIVE_NO_RESPONSE = 2
 
+// TTS 음성이 안 나오는 기기/상황(무음모드 등)에서도 진행 상황을 확인할 수 있도록
+// 한국어 안내는 항상 화면 상태줄에도 같이 띄운다.
+async function announceKorean(ui: SessionUI, text: string): Promise<void> {
+  ui.setStatus(text)
+  await speakKorean(text)
+  ui.setStatus('학습 세션')
+}
+
 export async function runMainSession(initialLevel: Level, ui: SessionUI): Promise<MainSessionOutcome> {
   resetRateOverride()
   let level = initialLevel
@@ -75,7 +83,7 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
     }
     if (command === 'easier') {
       level = stepDown(level)
-      await speakKorean('레벨을 조금 낮췄어요.')
+      await announceKorean(ui, '레벨을 조금 낮췄어요.')
       await speak(currentQuestion, level)
       continue
     }
@@ -98,11 +106,11 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
       const avg = errorWindow.reduce((a, b) => a + b, 0) / errorWindow.length
       if (avg <= LEVEL_UP_THRESHOLD && level !== 'B1+') {
         level = stepUp(level)
-        await speakKorean('레벨을 조금 높였어요.')
+        await announceKorean(ui, '레벨을 조금 높였어요.')
         errorWindow.length = 0
       } else if (avg >= LEVEL_DOWN_THRESHOLD && level !== 'A1') {
         level = stepDown(level)
-        await speakKorean('레벨을 조금 낮췄어요.')
+        await announceKorean(ui, '레벨을 조금 낮췄어요.')
         errorWindow.length = 0
       }
     }

@@ -5,6 +5,7 @@ import { getSavedLevel, saveLevel } from '../storage/userLevel'
 import { saveSessionLog } from '../storage/sessionLog'
 import { runPlacementTest } from '../flows/placementTest'
 import { runMainSession } from '../flows/mainSession'
+import { startVocabStudy } from '../flows/vocabStudy'
 import type { Level, SessionLog, TurnRecord } from '../types'
 
 // IndexedDB can also be blocked in some browser contexts. A logging failure
@@ -47,9 +48,15 @@ export function runApp(root: HTMLElement): void {
   showHome()
 
   function showHome(): void {
-    renderHome(root, () => {
-      void startSession()
-    })
+    renderHome(
+      root,
+      () => {
+        void startSession()
+      },
+      () => {
+        startVocabStudy(root, showHome)
+      },
+    )
   }
 
   async function startSession(): Promise<void> {

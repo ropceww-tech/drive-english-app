@@ -64,7 +64,15 @@ function speakUtterance(utter: SpeechSynthesisUtterance): Promise<void> {
   })
 }
 
+// Some in-app browsers (KakaoTalk/Instagram in-app WebView, etc.) implement
+// `speechSynthesis` only partially or not at all, so `SpeechSynthesisUtterance`
+// itself can be undefined even when the `'speechSynthesis' in window` check above
+// passes. The constructor call below throws before speakUtterance's own guard
+// ever runs, so it needs its own guard here.
+const hasSpeechSynthesis = typeof SpeechSynthesisUtterance !== 'undefined'
+
 export function speak(text: string, level: Level): Promise<void> {
+  if (!hasSpeechSynthesis) return Promise.resolve()
   const utter = new SpeechSynthesisUtterance(text)
   utter.lang = 'en-US'
   utter.rate = baseRateFor(level)
@@ -72,6 +80,7 @@ export function speak(text: string, level: Level): Promise<void> {
 }
 
 export function speakKorean(text: string): Promise<void> {
+  if (!hasSpeechSynthesis) return Promise.resolve()
   const utter = new SpeechSynthesisUtterance(text)
   utter.lang = 'ko-KR'
   utter.rate = 1.0

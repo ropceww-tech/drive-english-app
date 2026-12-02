@@ -1,7 +1,16 @@
+import type { Level } from '../types'
+
 export interface SessionUI {
   setQuestion(text: string): void
   setAnswer(text: string): void
   setStatus(text: string): void
+}
+
+const LEVEL_LABELS: Record<Level, string> = {
+  A1: 'A1 · 입문',
+  A2: 'A2 · 초급',
+  B1: 'B1 · 중급',
+  'B1+': 'B1+ · 중상급',
 }
 
 export function renderHome(root: HTMLElement, onStart: () => void, onVocab: () => void): void {
@@ -17,44 +26,88 @@ export function renderHome(root: HTMLElement, onStart: () => void, onVocab: () =
   root.querySelector<HTMLButtonElement>('#vocab-btn')!.addEventListener('click', onVocab, { once: true })
 }
 
+export function renderVocabLevelSelect(
+  root: HTMLElement,
+  onSelect: (level: Level) => void,
+  onBack: () => void,
+): void {
+  const levels: Level[] = ['A1', 'A2', 'B1', 'B1+']
+  root.innerHTML = `
+    <div class="screen screen-level-select">
+      <h2>단어 공부 — 레벨 선택</h2>
+      <div class="level-grid">
+        ${levels
+          .map(
+            (lv) => `<button class="level-chip" data-level="${lv}">${LEVEL_LABELS[lv]}</button>`,
+          )
+          .join('')}
+      </div>
+      <button id="level-back-btn" class="secondary-btn">홈으로</button>
+    </div>
+  `
+  root.querySelectorAll<HTMLButtonElement>('.level-chip').forEach((btn) => {
+    btn.addEventListener('click', () => onSelect(btn.dataset.level as Level), { once: true })
+  })
+  root.querySelector<HTMLButtonElement>('#level-back-btn')!.addEventListener('click', onBack, { once: true })
+}
+
 export interface VocabUI {
   setWord(word: string, example: string): void
   setMeaning(meaning: string | null): void
-  setProgress(text: string): void
+  setProgress(current: number, total: number): void
 }
 
 export function renderVocab(
   root: HTMLElement,
-  handlers: { onReveal: () => void; onKnow: () => void; onDontKnow: () => void; onBack: () => void },
+  level: Level,
+  handlers: {
+    onReveal: () => void
+    onKnow: () => void
+    onDontKnow: () => void
+    onReplay: () => void
+    onBack: () => void
+  },
 ): VocabUI {
   root.innerHTML = `
     <div class="screen screen-vocab">
-      <div class="status" id="vocab-progress"></div>
-      <div class="question" id="vocab-word"></div>
-      <div class="answer" id="vocab-example"></div>
-      <div class="answer" id="vocab-meaning"></div>
-      <button id="vocab-reveal-btn" class="secondary-btn">뜻 보기</button>
-      <div class="vocab-actions" id="vocab-actions" style="display:none">
-        <button id="vocab-dontknow-btn" class="start-btn start-btn-dim">몰라요</button>
-        <button id="vocab-know-btn" class="start-btn">알아요</button>
+      <div class="vocab-top-bar">
+        <span class="level-badge">${LEVEL_LABELS[level]}</span>
+        <button id="vocab-back-btn" class="icon-btn" aria-label="홈으로">✕</button>
       </div>
-      <button id="vocab-back-btn" class="secondary-btn">홈으로</button>
+      <div class="progress-track"><div class="progress-fill" id="vocab-progress-fill"></div></div>
+      <div class="vocab-card">
+        <div class="vocab-word-row">
+          <div class="vocab-word" id="vocab-word"></div>
+          <button id="vocab-replay-btn" class="icon-btn" aria-label="다시 듣기">🔊</button>
+        </div>
+        <div class="vocab-example" id="vocab-example"></div>
+        <div class="vocab-divider" id="vocab-divider" style="display:none"></div>
+        <div class="vocab-meaning" id="vocab-meaning"></div>
+      </div>
+      <button id="vocab-reveal-btn" class="secondary-btn vocab-reveal-btn">뜻 보기</button>
+      <div class="vocab-actions" id="vocab-actions" style="display:none">
+        <button id="vocab-dontknow-btn" class="action-btn action-btn-dontknow">✕ &nbsp;몰라요</button>
+        <button id="vocab-know-btn" class="action-btn action-btn-know">✓ &nbsp;알아요</button>
+      </div>
     </div>
   `
   const wordEl = root.querySelector<HTMLDivElement>('#vocab-word')!
   const exampleEl = root.querySelector<HTMLDivElement>('#vocab-example')!
   const meaningEl = root.querySelector<HTMLDivElement>('#vocab-meaning')!
-  const progressEl = root.querySelector<HTMLDivElement>('#vocab-progress')!
+  const dividerEl = root.querySelector<HTMLDivElement>('#vocab-divider')!
+  const progressFillEl = root.querySelector<HTMLDivElement>('#vocab-progress-fill')!
   const revealBtn = root.querySelector<HTMLButtonElement>('#vocab-reveal-btn')!
   const actionsEl = root.querySelector<HTMLDivElement>('#vocab-actions')!
 
   revealBtn.addEventListener('click', () => {
     revealBtn.style.display = 'none'
     actionsEl.style.display = 'flex'
+    dividerEl.style.display = 'block'
     handlers.onReveal()
   })
   root.querySelector<HTMLButtonElement>('#vocab-know-btn')!.addEventListener('click', handlers.onKnow)
   root.querySelector<HTMLButtonElement>('#vocab-dontknow-btn')!.addEventListener('click', handlers.onDontKnow)
+  root.querySelector<HTMLButtonElement>('#vocab-replay-btn')!.addEventListener('click', handlers.onReplay)
   root.querySelector<HTMLButtonElement>('#vocab-back-btn')!.addEventListener('click', handlers.onBack)
 
   return {
@@ -62,14 +115,16 @@ export function renderVocab(
       wordEl.textContent = word
       exampleEl.textContent = example
       meaningEl.textContent = ''
+      dividerEl.style.display = 'none'
       revealBtn.style.display = 'inline-block'
       actionsEl.style.display = 'none'
     },
     setMeaning: (meaning) => {
       meaningEl.textContent = meaning ?? ''
     },
-    setProgress: (text) => {
-      progressEl.textContent = text
+    setProgress: (current, total) => {
+      const pct = total > 0 ? Math.round((current / total) * 100) : 0
+      progressFillEl.style.width = `${pct}%`
     },
   }
 }

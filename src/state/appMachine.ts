@@ -1,4 +1,4 @@
-import { renderHome, renderLoading, renderSession, renderUnsupported } from '../ui/screens'
+import { renderHome, renderLoading, renderSession, renderUnsupported, renderVocabLevelSelect } from '../ui/screens'
 import { isSttSupported } from '../services/stt'
 import { enableWakeLock, disableWakeLock } from '../services/wakeLock'
 import { getSavedLevel, saveLevel } from '../storage/userLevel'
@@ -54,7 +54,13 @@ export function runApp(root: HTMLElement): void {
         void startSession()
       },
       () => {
-        startVocabStudy(root, showHome)
+        renderVocabLevelSelect(
+          root,
+          (level) => {
+            startVocabStudy(root, level, showHome)
+          },
+          showHome,
+        )
       },
     )
   }

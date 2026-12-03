@@ -1,4 +1,4 @@
-import { gradeAndContinue, type ConversationTurn } from '../services/claude'
+import { gradeAndContinue, explainQuestion, type ConversationTurn } from '../services/claude'
 import { speak, speakKorean, slowDown, resetRateOverride } from '../services/tts'
 import { getAnswer } from '../services/answerInput'
 import { matchVoiceCommand } from '../services/voiceCommands'
@@ -34,6 +34,7 @@ export async function runPlacementTest(ui: SessionUI): Promise<PlacementOutcome>
   const history: ConversationTurn[] = []
 
   ui.setStatus('플레이스먼트 테스트')
+  ui.setHint(null)
   await announceKorean(ui, '이건 시험이 아니라 그냥 대화예요. 편하게 답해주세요.')
 
   let step = 1
@@ -80,7 +81,17 @@ export async function runPlacementTest(ui: SessionUI): Promise<PlacementOutcome>
       await announceKorean(ui, `당신은 ${finalLevel} 레벨로 시작합니다.`)
       return { aborted: false, level: finalLevel, turns }
     }
+    if (command === 'dontknow') {
+      // 같은 질문을 한국어로 쉽게 설명해주고, 질문/단계는 바꾸지 않은 채 다시 들려준다.
+      ui.setStatus('설명하는 중...')
+      const explanation = await explainQuestion(level, currentQuestion)
+      ui.setHint(`${explanation.explanationKo} (예: "${explanation.exampleAnswerEn}")`)
+      ui.setStatus('플레이스먼트 테스트')
+      await speakKorean(explanation.explanationKo)
+      continue
+    }
 
+    ui.setHint(null)
     const result = await gradeAndContinue(level, history, transcript)
     history.push({ question: currentQuestion, answer: transcript })
     turns.push({

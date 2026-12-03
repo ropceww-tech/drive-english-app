@@ -71,6 +71,79 @@ export function hasApiKey(): boolean {
   return !!API_KEY
 }
 
+export interface ExplainResult {
+  explanationKo: string
+  exampleAnswerEn: string
+}
+
+const EXPLAIN_TOOL_SCHEMA = {
+  name: 'explain_question',
+  description: '사용자가 영어 질문을 이해하지 못했을 때, 한국어로 쉽게 설명하고 답변 예시를 준다.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      explanation_ko: { type: 'string', description: '질문을 한국어로 쉽고 친절하게 설명 (2~3문장 이내)' },
+      example_answer_en: { type: 'string', description: '답할 때 쓸 수 있는 아주 간단한 영어 답변 예시 1문장' },
+    },
+    required: ['explanation_ko', 'example_answer_en'],
+  },
+} as const
+
+interface ExplainToolUseBlock {
+  type: 'tool_use'
+  input: { explanation_ko: string; example_answer_en: string }
+}
+
+interface ExplainResponse {
+  content: Array<ExplainToolUseBlock | { type: string }>
+}
+
+// "모르겠어요" 명령에 대한 응답: 질문을 한국어로 쉽게 설명하고 답변 예시를 준다.
+export async function explainQuestion(targetLevel: Level, question: string): Promise<ExplainResult> {
+  if (!API_KEY) throw new Error('VITE_ANTHROPIC_API_KEY가 설정되지 않았습니다')
+
+  const tier = VOCAB_TIER_BY_LEVEL[targetLevel]
+  const system = [
+    '너는 운전 중인 한국인 사용자와 영어회화를 연습시키는 친절한 튜터다.',
+    '사용자가 방금 "모르겠어요"라고 답했다. 아래 영어 질문의 의미를 한국어로 쉽게 설명해줘.',
+    `사용자의 영어 수준: ${VOCAB_TIER_INSTRUCTIONS[tier]}`,
+    '그 질문에 답할 때 쓸 수 있는 아주 간단한 영어 예시 문장도 하나 함께 준다.',
+    'explain_question 도구를 반드시 호출해서 응답한다. 다른 텍스트는 출력하지 않는다.',
+  ].join('\n')
+
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': API_KEY,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 300,
+      system,
+      messages: [{ role: 'user', content: `영어 질문: "${question}"` }],
+      tools: [EXPLAIN_TOOL_SCHEMA],
+      tool_choice: { type: 'tool', name: 'explain_question' },
+    }),
+  })
+
+  if (!res.ok) {
+    const body = await res.text()
+    throw new Error(`Claude API 오류 ${res.status}: ${body}`)
+  }
+
+  const data = (await res.json()) as ExplainResponse
+  const toolUse = data.content.find((b): b is ExplainToolUseBlock => b.type === 'tool_use')
+  if (!toolUse) throw new Error('Claude 응답에 tool_use 블록이 없습니다')
+
+  return {
+    explanationKo: toolUse.input.explanation_ko,
+    exampleAnswerEn: toolUse.input.example_answer_en,
+  }
+}
+
 export async function gradeAndContinue(
   targetLevel: Level,
   history: ConversationTurn[],

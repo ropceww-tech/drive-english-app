@@ -8,6 +8,7 @@ const COMMAND_PHRASES: Record<VoiceCommand, string[]> = {
   easier: ['더 쉽게', '쉽게', 'easier', 'too hard', 'more easy'],
   slower: ['더 천천히', '천천히', 'slower', 'slow down', 'more slowly'],
   stop: ['종료', '그만', '끝', 'stop', 'end', 'quit', 'finish'],
+  dontknow: ['모르겠어요', '모르겠어', '몰라요', '모르겠다', '모르겠음', "i don't know", 'dont know', 'no idea'],
 }
 
 function normalize(text: string): string {

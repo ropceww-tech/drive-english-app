@@ -1,5 +1,28 @@
+import type { Level } from '../types'
+
 const KEY = 'drive-english:vocab-known'
+const LAST_LEVEL_KEY = 'drive-english:vocab-last-level'
 const MAX_BOX = 5
+
+// Remembers which level the user last studied so closing the app mid-study
+// and reopening it resumes directly instead of asking for the level again.
+export function getLastVocabLevel(): Level | null {
+  try {
+    const v = localStorage.getItem(LAST_LEVEL_KEY)
+    if (v === 'A1' || v === 'A2' || v === 'B1' || v === 'B1+') return v
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function saveLastVocabLevel(level: Level): void {
+  try {
+    localStorage.setItem(LAST_LEVEL_KEY, level)
+  } catch {
+    // ignore
+  }
+}
 
 export interface WordProgress {
   box: number // 1 (new/missed) .. 5 (mastered)

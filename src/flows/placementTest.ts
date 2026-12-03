@@ -1,6 +1,6 @@
 import { gradeAndContinue, type ConversationTurn } from '../services/claude'
 import { speak, speakKorean, slowDown, resetRateOverride } from '../services/tts'
-import { listenOnce } from '../services/stt'
+import { getAnswer } from '../services/answerInput'
 import { matchVoiceCommand } from '../services/voiceCommands'
 import type { SessionUI } from '../ui/screens'
 import type { Level, TurnRecord } from '../types'
@@ -45,7 +45,7 @@ export async function runPlacementTest(ui: SessionUI): Promise<PlacementOutcome>
     ui.setQuestion(currentQuestion)
     await speak(currentQuestion, level)
 
-    const { transcript, noResponse } = await listenOnce()
+    const { transcript, noResponse } = await getAnswer(ui)
     ui.setAnswer(transcript)
 
     if (noResponse) {

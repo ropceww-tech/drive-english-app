@@ -20,6 +20,7 @@ const VOCAB_TIER_INSTRUCTIONS: Record<VocabTier, string> = {
 export interface GradeAndContinueResult {
   correctedSentence: string
   errorCount: number
+  teacherReply: string
   nextQuestion: string
 }
 
@@ -32,25 +33,31 @@ function buildSystemPrompt(targetLevel: Level): string {
   const tier = VOCAB_TIER_BY_LEVEL[targetLevel]
   return [
     '너는 운전 중인 한국인 사용자와 영어회화를 연습시키는 튜터다.',
+    '실제 사람과 대화하듯 자연스럽게 진행한다 — 기계적인 퀴즈처럼 느껴지면 안 된다.',
     `다음 질문(next_question)은 반드시 이 제약을 지켜라: ${VOCAB_TIER_INSTRUCTIONS[tier]}`,
     '질문은 짧고 자연스러운 대화체 1문장으로만 낸다.',
-    '직전 사용자 답변이 주어지면 문법을 교정한 완전한 문장(corrected_sentence)과 오류 개수(error_count)를 함께 반환한다.',
-    '오류가 없으면 error_count는 0이고 corrected_sentence는 원문과 같아도 된다.',
+    '직전 사용자 답변이 주어지면:',
+    '1) 문법을 교정한 완전한 문장(corrected_sentence)과 오류 개수(error_count)를 반환한다. 오류가 없으면 error_count는 0이고 corrected_sentence는 원문과 같아도 된다.',
+    '2) 사용자가 답한 내용 자체에 자연스럽게 반응하는 1문장(teacher_reply)을 쓴다 — 공감, 맞장구, 짧은 코멘트 등. 문법 지적이 아니라 대화 상대로서의 리액션이다. 질문은 포함하지 않는다.',
     'grade_and_continue 도구를 반드시 호출해서 응답한다. 다른 텍스트는 출력하지 않는다.',
   ].join('\n')
 }
 
 const TOOL_SCHEMA = {
   name: 'grade_and_continue',
-  description: '사용자의 직전 답변을 채점하고 다음 질문을 생성한다.',
+  description: '사용자의 직전 답변을 채점하고, 자연스럽게 반응하고, 다음 질문을 생성한다.',
   input_schema: {
     type: 'object',
     properties: {
       corrected_sentence: { type: 'string', description: '문법을 교정한 완전한 영어 문장' },
       error_count: { type: 'integer', description: '문법 오류 개수 (0 이상)' },
+      teacher_reply: {
+        type: 'string',
+        description: '사용자 답변 내용에 자연스럽게 반응하는 영어 1문장 (공감/맞장구/코멘트, 질문 아님)',
+      },
       next_question: { type: 'string', description: '다음으로 물어볼 영어 질문 1문장' },
     },
-    required: ['corrected_sentence', 'error_count', 'next_question'],
+    required: ['corrected_sentence', 'error_count', 'teacher_reply', 'next_question'],
   },
 } as const
 
@@ -59,6 +66,7 @@ interface AnthropicToolUseBlock {
   input: {
     corrected_sentence: string
     error_count: number
+    teacher_reply: string
     next_question: string
   }
 }
@@ -191,6 +199,7 @@ export async function gradeAndContinue(
   return {
     correctedSentence: toolUse.input.corrected_sentence,
     errorCount: toolUse.input.error_count,
+    teacherReply: toolUse.input.teacher_reply,
     nextQuestion: toolUse.input.next_question,
   }
 }

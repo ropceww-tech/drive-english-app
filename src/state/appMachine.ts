@@ -88,24 +88,14 @@ export function runApp(root: HTMLElement): void {
   }
 
   async function startSession(): Promise<void> {
-    if (!isSttSupported()) {
-      renderUnsupported(
-        root,
-        '이 브라우저는 음성 인식을 지원하지 않아요. 최신 Chrome(안드로이드/데스크톱)에서 사용해주세요.',
-        showHome,
-      )
-      return
-    }
-
-    // Tapping "시작" used to leave the home screen visually unchanged while mic
-    // permission + wake lock were being requested (up to ~13s combined timeout),
-    // which looked identical to a frozen app. Show progress immediately instead.
-    renderLoading(root, '마이크 권한 요청 중...')
-
-    const permission = await requestMicPermission()
-    if (permission === 'denied') {
-      renderUnsupported(root, '마이크 권한이 필요해요. 브라우저 설정에서 마이크를 허용해주세요.', showHome)
-      return
+    // 음성인식이 안 되거나 마이크가 거부돼도 화면의 텍스트 입력으로 계속 진행할 수 있으므로
+    // 더 이상 여기서 막지 않는다. 음성이 가능할 때만 마이크 권한을 요청한다.
+    if (isSttSupported()) {
+      // Tapping "시작" used to leave the home screen visually unchanged while mic
+      // permission + wake lock were being requested (up to ~13s combined timeout),
+      // which looked identical to a frozen app. Show progress immediately instead.
+      renderLoading(root, '마이크 권한 요청 중...')
+      await requestMicPermission()
     }
 
     renderLoading(root, '화면 유지 설정 중...')

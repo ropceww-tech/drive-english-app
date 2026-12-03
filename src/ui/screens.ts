@@ -16,14 +16,19 @@ const LEVEL_LABELS: Record<Level, string> = {
 export function renderHome(
   root: HTMLElement,
   savedLevel: Level | null,
+  lastVocabLevel: Level | null,
   onStart: () => void,
   onVocab: () => void,
   onResetLevel: () => void,
+  onChangeVocabLevel: () => void,
 ): void {
   const conversationTitle = savedLevel ? '영어 회화 연습' : '레벨 테스트'
   const conversationDesc = savedLevel
     ? `음성으로 대화 연습 (현재 레벨: ${LEVEL_LABELS[savedLevel]})`
     : '5~7문장으로 내 레벨부터 확인해요 (마이크 필요)'
+  const vocabDesc = lastVocabLevel
+    ? `이어하기 (${LEVEL_LABELS[lastVocabLevel]}) · 마이크 불필요`
+    : '탭으로만 진행 (마이크 불필요)'
 
   root.innerHTML = `
     <div class="screen screen-home">
@@ -40,16 +45,22 @@ export function renderHome(
           <span class="category-icon">📖</span>
           <span class="category-text">
             <span class="category-title">단어 공부</span>
-            <span class="category-desc">탭으로만 진행 (마이크 불필요)</span>
+            <span class="category-desc">${vocabDesc}</span>
           </span>
         </button>
       </div>
-      ${savedLevel ? '<button id="reset-level-btn" class="text-link">레벨 다시 측정하기</button>' : ''}
+      <div class="text-link-row">
+        ${savedLevel ? '<button id="reset-level-btn" class="text-link">레벨 다시 측정하기</button>' : ''}
+        ${lastVocabLevel ? '<button id="change-vocab-level-btn" class="text-link">단어 레벨 변경</button>' : ''}
+      </div>
     </div>
   `
   root.querySelector<HTMLButtonElement>('#start-btn')!.addEventListener('click', onStart, { once: true })
   root.querySelector<HTMLButtonElement>('#vocab-btn')!.addEventListener('click', onVocab, { once: true })
   root.querySelector<HTMLButtonElement>('#reset-level-btn')?.addEventListener('click', onResetLevel, { once: true })
+  root
+    .querySelector<HTMLButtonElement>('#change-vocab-level-btn')
+    ?.addEventListener('click', onChangeVocabLevel, { once: true })
 }
 
 export function renderVocabLevelSelect(
@@ -79,20 +90,17 @@ export function renderVocabLevelSelect(
 
 export interface VocabUI {
   setWord(word: string, example: string): void
-  setMeaning(meaning: string | null): void
+  setChoices(choices: string[], onChoose: (index: number) => void): void
+  showResult(selectedIndex: number, correctIndex: number): void
   setProgress(current: number, total: number): void
 }
 
+// 말해보카류 사지선다 퀴즈 형태: 단어+예문을 보여주고 뜻 4개 중 하나를 고르게 한다.
+// 정답/오답을 즉시 색으로 표시하고 다음 문제로 자동 전환한다.
 export function renderVocab(
   root: HTMLElement,
   level: Level,
-  handlers: {
-    onReveal: () => void
-    onKnow: () => void
-    onDontKnow: () => void
-    onReplay: () => void
-    onBack: () => void
-  },
+  handlers: { onReplay: () => void; onBack: () => void },
 ): VocabUI {
   root.innerHTML = `
     <div class="screen screen-vocab">
@@ -107,32 +115,16 @@ export function renderVocab(
           <button id="vocab-replay-btn" class="icon-btn" aria-label="다시 듣기">🔊</button>
         </div>
         <div class="vocab-example" id="vocab-example"></div>
-        <div class="vocab-divider" id="vocab-divider" style="display:none"></div>
-        <div class="vocab-meaning" id="vocab-meaning"></div>
       </div>
-      <button id="vocab-reveal-btn" class="secondary-btn vocab-reveal-btn">뜻 보기</button>
-      <div class="vocab-actions" id="vocab-actions" style="display:none">
-        <button id="vocab-dontknow-btn" class="action-btn action-btn-dontknow">✕ &nbsp;몰라요</button>
-        <button id="vocab-know-btn" class="action-btn action-btn-know">✓ &nbsp;알아요</button>
-      </div>
+      <div class="vocab-quiz-label">이 단어의 뜻은?</div>
+      <div class="vocab-choices" id="vocab-choices"></div>
     </div>
   `
   const wordEl = root.querySelector<HTMLDivElement>('#vocab-word')!
   const exampleEl = root.querySelector<HTMLDivElement>('#vocab-example')!
-  const meaningEl = root.querySelector<HTMLDivElement>('#vocab-meaning')!
-  const dividerEl = root.querySelector<HTMLDivElement>('#vocab-divider')!
   const progressFillEl = root.querySelector<HTMLDivElement>('#vocab-progress-fill')!
-  const revealBtn = root.querySelector<HTMLButtonElement>('#vocab-reveal-btn')!
-  const actionsEl = root.querySelector<HTMLDivElement>('#vocab-actions')!
+  const choicesEl = root.querySelector<HTMLDivElement>('#vocab-choices')!
 
-  revealBtn.addEventListener('click', () => {
-    revealBtn.style.display = 'none'
-    actionsEl.style.display = 'flex'
-    dividerEl.style.display = 'block'
-    handlers.onReveal()
-  })
-  root.querySelector<HTMLButtonElement>('#vocab-know-btn')!.addEventListener('click', handlers.onKnow)
-  root.querySelector<HTMLButtonElement>('#vocab-dontknow-btn')!.addEventListener('click', handlers.onDontKnow)
   root.querySelector<HTMLButtonElement>('#vocab-replay-btn')!.addEventListener('click', handlers.onReplay)
   root.querySelector<HTMLButtonElement>('#vocab-back-btn')!.addEventListener('click', handlers.onBack)
 
@@ -140,13 +132,27 @@ export function renderVocab(
     setWord: (word, example) => {
       wordEl.textContent = word
       exampleEl.textContent = example
-      meaningEl.textContent = ''
-      dividerEl.style.display = 'none'
-      revealBtn.style.display = 'inline-block'
-      actionsEl.style.display = 'none'
     },
-    setMeaning: (meaning) => {
-      meaningEl.textContent = meaning ?? ''
+    setChoices: (choices, onChoose) => {
+      let answered = false
+      choicesEl.innerHTML = choices
+        .map((choice, i) => `<button class="choice-btn" data-index="${i}">${choice}</button>`)
+        .join('')
+      choicesEl.querySelectorAll<HTMLButtonElement>('.choice-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (answered) return
+          answered = true
+          onChoose(Number(btn.dataset.index))
+        })
+      })
+    },
+    showResult: (selectedIndex, correctIndex) => {
+      const buttons = choicesEl.querySelectorAll<HTMLButtonElement>('.choice-btn')
+      buttons.forEach((btn, i) => {
+        btn.disabled = true
+        if (i === correctIndex) btn.classList.add('choice-btn-correct')
+        else if (i === selectedIndex) btn.classList.add('choice-btn-wrong')
+      })
     },
     setProgress: (current, total) => {
       const pct = total > 0 ? Math.round((current / total) * 100) : 0

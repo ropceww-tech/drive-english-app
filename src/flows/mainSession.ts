@@ -1,6 +1,6 @@
 import { gradeAndContinue, type ConversationTurn } from '../services/claude'
 import { speak, speakKorean, slowDown, resetRateOverride } from '../services/tts'
-import { listenOnce } from '../services/stt'
+import { getAnswer } from '../services/answerInput'
 import { matchVoiceCommand } from '../services/voiceCommands'
 import { stepDown, stepUp } from '../level'
 import type { SessionUI } from '../ui/screens'
@@ -33,13 +33,14 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
   let noResponseStreak = 0
 
   ui.setStatus('학습 세션')
+  ui.clearFeedback()
   const opening = await gradeAndContinue(level, [], '(세션 시작, 첫 질문을 만들어줘)')
   let currentQuestion = opening.nextQuestion
   ui.setQuestion(currentQuestion)
   await speak(currentQuestion, level)
 
   while (true) {
-    const { transcript, noResponse } = await listenOnce()
+    const { transcript, noResponse } = await getAnswer(ui)
     ui.setAnswer(transcript)
 
     if (noResponse) {
@@ -99,6 +100,7 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
       noResponse: false,
       timestamp: Date.now(),
     })
+    ui.setFeedback(result.correctedSentence, result.errorCount)
 
     errorWindow.push(result.errorCount)
     if (errorWindow.length > ROLLING_WINDOW) errorWindow.shift()

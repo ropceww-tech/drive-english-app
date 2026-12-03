@@ -6,6 +6,7 @@ import { saveSessionLog } from '../storage/sessionLog'
 import { runPlacementTest } from '../flows/placementTest'
 import { runMainSession } from '../flows/mainSession'
 import { startVocabStudy } from '../flows/vocabStudy'
+import { getLastVocabLevel } from '../storage/vocabProgress'
 import type { Level, SessionLog, TurnRecord } from '../types'
 
 // IndexedDB can also be blocked in some browser contexts. A logging failure
@@ -51,8 +52,28 @@ export function runApp(root: HTMLElement): void {
     renderHome(
       root,
       getSavedLevel(),
+      getLastVocabLevel(),
       () => {
         void startSession()
+      },
+      () => {
+        // 마지막으로 공부하던 레벨이 있으면 레벨 선택을 건너뛰고 바로 이어서 시작한다.
+        const lastLevel = getLastVocabLevel()
+        if (lastLevel) {
+          startVocabStudy(root, lastLevel, showHome)
+        } else {
+          renderVocabLevelSelect(
+            root,
+            (level) => {
+              startVocabStudy(root, level, showHome)
+            },
+            showHome,
+          )
+        }
+      },
+      () => {
+        clearSavedLevel()
+        showHome()
       },
       () => {
         renderVocabLevelSelect(
@@ -62,10 +83,6 @@ export function runApp(root: HTMLElement): void {
           },
           showHome,
         )
-      },
-      () => {
-        clearSavedLevel()
-        showHome()
       },
     )
   }

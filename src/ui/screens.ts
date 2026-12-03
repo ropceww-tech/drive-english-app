@@ -6,6 +6,7 @@ export interface SessionUI {
   setStatus(text: string): void
   setFeedback(correctedSentence: string, errorCount: number): void
   clearFeedback(): void
+  setHint(text: string | null): void
   setTextInputHandler(handler: ((text: string) => void) | null): void
 }
 
@@ -190,6 +191,7 @@ export function renderSession(root: HTMLElement, level: string): SessionUI {
       <div class="question" id="question-text"></div>
       <div class="answer" id="answer-text"></div>
       <div class="feedback" id="feedback-text" style="display:none"></div>
+      <div class="hint-box" id="hint-text" style="display:none"></div>
       <div class="status" id="status-text"></div>
       <form id="text-answer-form" class="text-answer-form">
         <input id="text-answer-input" class="text-answer-input" type="text" placeholder="말하기 대신 타이핑해도 돼요" autocomplete="off" />
@@ -200,6 +202,7 @@ export function renderSession(root: HTMLElement, level: string): SessionUI {
   const questionEl = root.querySelector<HTMLDivElement>('#question-text')!
   const answerEl = root.querySelector<HTMLDivElement>('#answer-text')!
   const feedbackEl = root.querySelector<HTMLDivElement>('#feedback-text')!
+  const hintEl = root.querySelector<HTMLDivElement>('#hint-text')!
   const statusEl = root.querySelector<HTMLDivElement>('#status-text')!
   const formEl = root.querySelector<HTMLFormElement>('#text-answer-form')!
   const inputEl = root.querySelector<HTMLInputElement>('#text-answer-input')!
@@ -236,6 +239,14 @@ export function renderSession(root: HTMLElement, level: string): SessionUI {
     },
     clearFeedback: () => {
       feedbackEl.style.display = 'none'
+    },
+    setHint: (text) => {
+      if (text) {
+        hintEl.style.display = 'block'
+        hintEl.textContent = `💡 ${text}`
+      } else {
+        hintEl.style.display = 'none'
+      }
     },
     setTextInputHandler: (handler) => {
       currentHandler = handler

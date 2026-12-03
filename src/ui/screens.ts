@@ -4,6 +4,9 @@ export interface SessionUI {
   setQuestion(text: string): void
   setAnswer(text: string): void
   setStatus(text: string): void
+  setFeedback(correctedSentence: string, errorCount: number): void
+  clearFeedback(): void
+  setTextInputHandler(handler: ((text: string) => void) | null): void
 }
 
 const LEVEL_LABELS: Record<Level, string> = {
@@ -186,12 +189,30 @@ export function renderSession(root: HTMLElement, level: string): SessionUI {
       <div class="level-badge">${level}</div>
       <div class="question" id="question-text"></div>
       <div class="answer" id="answer-text"></div>
+      <div class="feedback" id="feedback-text" style="display:none"></div>
       <div class="status" id="status-text"></div>
+      <form id="text-answer-form" class="text-answer-form">
+        <input id="text-answer-input" class="text-answer-input" type="text" placeholder="말하기 대신 타이핑해도 돼요" autocomplete="off" />
+        <button type="submit" class="text-answer-submit">전송</button>
+      </form>
     </div>
   `
   const questionEl = root.querySelector<HTMLDivElement>('#question-text')!
   const answerEl = root.querySelector<HTMLDivElement>('#answer-text')!
+  const feedbackEl = root.querySelector<HTMLDivElement>('#feedback-text')!
   const statusEl = root.querySelector<HTMLDivElement>('#status-text')!
+  const formEl = root.querySelector<HTMLFormElement>('#text-answer-form')!
+  const inputEl = root.querySelector<HTMLInputElement>('#text-answer-input')!
+
+  let currentHandler: ((text: string) => void) | null = null
+  formEl.addEventListener('submit', (e) => {
+    e.preventDefault()
+    if (!currentHandler) return
+    const text = inputEl.value
+    inputEl.value = ''
+    currentHandler(text)
+  })
+
   return {
     setQuestion: (text) => {
       questionEl.textContent = text
@@ -202,6 +223,22 @@ export function renderSession(root: HTMLElement, level: string): SessionUI {
     },
     setStatus: (text) => {
       statusEl.textContent = text
+    },
+    setFeedback: (correctedSentence, errorCount) => {
+      feedbackEl.style.display = 'block'
+      if (errorCount === 0) {
+        feedbackEl.textContent = '✅ 선생님: 문법 좋아요!'
+        feedbackEl.classList.remove('feedback-warn')
+      } else {
+        feedbackEl.textContent = `✏️ 선생님: "${correctedSentence}" (오류 ${errorCount}개)`
+        feedbackEl.classList.add('feedback-warn')
+      }
+    },
+    clearFeedback: () => {
+      feedbackEl.style.display = 'none'
+    },
+    setTextInputHandler: (handler) => {
+      currentHandler = handler
     },
   }
 }

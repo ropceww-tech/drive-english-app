@@ -4,7 +4,7 @@ export interface SessionUI {
   setQuestion(text: string): void
   setAnswer(text: string): void
   setStatus(text: string): void
-  setFeedback(correctedSentence: string, errorCount: number): void
+  setFeedback(correctedSentence: string, errorCount: number, teacherReply: string): void
   clearFeedback(): void
   setHint(text: string | null): void
   setTextInputHandler(handler: ((text: string) => void) | null): void
@@ -227,13 +227,13 @@ export function renderSession(root: HTMLElement, level: string): SessionUI {
     setStatus: (text) => {
       statusEl.textContent = text
     },
-    setFeedback: (correctedSentence, errorCount) => {
+    setFeedback: (correctedSentence, errorCount, teacherReply) => {
       feedbackEl.style.display = 'block'
       if (errorCount === 0) {
-        feedbackEl.textContent = '✅ 선생님: 문법 좋아요!'
+        feedbackEl.textContent = `💬 ${teacherReply}`
         feedbackEl.classList.remove('feedback-warn')
       } else {
-        feedbackEl.textContent = `✏️ 선생님: "${correctedSentence}" (오류 ${errorCount}개)`
+        feedbackEl.textContent = `✏️ "${correctedSentence}" (오류 ${errorCount}개) · 💬 ${teacherReply}`
         feedbackEl.classList.add('feedback-warn')
       }
     },

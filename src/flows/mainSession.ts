@@ -1,4 +1,4 @@
-import { gradeAndContinue, type ConversationTurn } from '../services/claude'
+import { gradeAndContinue, explainQuestion, type ConversationTurn } from '../services/claude'
 import { speak, speakKorean, slowDown, resetRateOverride } from '../services/tts'
 import { getAnswer } from '../services/answerInput'
 import { matchVoiceCommand } from '../services/voiceCommands'
@@ -34,6 +34,7 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
 
   ui.setStatus('학습 세션')
   ui.clearFeedback()
+  ui.setHint(null)
   const opening = await gradeAndContinue(level, [], '(세션 시작, 첫 질문을 만들어줘)')
   let currentQuestion = opening.nextQuestion
   ui.setQuestion(currentQuestion)
@@ -62,6 +63,7 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
       const result = await gradeAndContinue(level, history, '(no response)')
       currentQuestion = result.nextQuestion
       noResponseStreak = 0
+      ui.setHint(null)
       ui.setQuestion(currentQuestion)
       await speak(currentQuestion, level)
       continue
@@ -88,7 +90,18 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
       await speak(currentQuestion, level)
       continue
     }
+    if (command === 'dontknow') {
+      // 같은 질문을 한국어로 쉽게 설명해주고, 질문은 바꾸지 않은 채 다시 들려준다.
+      ui.setStatus('설명하는 중...')
+      const explanation = await explainQuestion(level, currentQuestion)
+      ui.setHint(`${explanation.explanationKo} (예: "${explanation.exampleAnswerEn}")`)
+      ui.setStatus('학습 세션')
+      await speakKorean(explanation.explanationKo)
+      await speak(currentQuestion, level)
+      continue
+    }
 
+    ui.setHint(null)
     const result = await gradeAndContinue(level, history, transcript)
     history.push({ question: currentQuestion, answer: transcript })
     turns.push({

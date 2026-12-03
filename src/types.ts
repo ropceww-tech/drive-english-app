@@ -24,4 +24,4 @@ export interface SessionLog {
   turns: TurnRecord[]
 }
 
-export type VoiceCommand = 'repeat' | 'easier' | 'slower' | 'stop'
+export type VoiceCommand = 'repeat' | 'easier' | 'slower' | 'stop' | 'dontknow'

@@ -113,7 +113,7 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
       noResponse: false,
       timestamp: Date.now(),
     })
-    ui.setFeedback(result.correctedSentence, result.errorCount)
+    ui.setFeedback(result.correctedSentence, result.errorCount, result.teacherReply)
 
     errorWindow.push(result.errorCount)
     if (errorWindow.length > ROLLING_WINDOW) errorWindow.shift()
@@ -132,6 +132,10 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
 
     currentQuestion = result.nextQuestion
     ui.setQuestion(currentQuestion)
-    await speak(`${result.correctedSentence} ${result.nextQuestion}`, level)
+    // 오류가 없으면 똑같은 문장을 그대로 다시 읽어주지 않는다 — 실제 대화처럼
+    // 교정이 필요할 때만 고쳐 말하고, 그 외엔 리액션+다음 질문으로 자연스럽게 이어간다.
+    const spokenReply =
+      result.errorCount > 0 ? `${result.correctedSentence} ${result.teacherReply}` : result.teacherReply
+    await speak(`${spokenReply} ${result.nextQuestion}`, level)
   }
 }

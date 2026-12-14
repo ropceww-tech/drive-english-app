@@ -17,11 +17,10 @@ const LEVEL_DOWN_THRESHOLD = 1.5
 const MAX_CONSECUTIVE_NO_RESPONSE = 2
 
 // TTS 음성이 안 나오는 기기/상황(무음모드 등)에서도 진행 상황을 확인할 수 있도록
-// 한국어 안내는 항상 화면 상태줄에도 같이 띄운다.
+// 한국어 안내는 항상 채팅창에도 말풍선으로 같이 띄운다.
 async function announceKorean(ui: SessionUI, text: string): Promise<void> {
-  ui.setStatus(text)
+  ui.addAiMessage(text)
   await speakKorean(text)
-  ui.setStatus('학습 세션')
 }
 
 export async function runMainSession(initialLevel: Level, ui: SessionUI): Promise<MainSessionOutcome> {
@@ -33,16 +32,13 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
   let noResponseStreak = 0
 
   ui.setStatus('학습 세션')
-  ui.clearFeedback()
-  ui.setHint(null)
   const opening = await gradeAndContinue(level, [], '(세션 시작, 첫 질문을 만들어줘)')
   let currentQuestion = opening.nextQuestion
-  ui.setQuestion(currentQuestion)
+  ui.addAiMessage(currentQuestion)
   await speak(currentQuestion, level)
 
   while (true) {
     const { transcript, noResponse } = await getAnswer(ui)
-    ui.setAnswer(transcript)
 
     if (noResponse) {
       noResponseStreak += 1
@@ -63,12 +59,12 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
       const result = await gradeAndContinue(level, history, '(no response)')
       currentQuestion = result.nextQuestion
       noResponseStreak = 0
-      ui.setHint(null)
-      ui.setQuestion(currentQuestion)
+      ui.addAiMessage(currentQuestion)
       await speak(currentQuestion, level)
       continue
     }
     noResponseStreak = 0
+    ui.addUserMessage(transcript)
 
     const command = matchVoiceCommand(transcript)
     if (command === 'stop') {
@@ -94,14 +90,13 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
       // 같은 질문을 한국어로 쉽게 설명해주고, 질문은 바꾸지 않은 채 다시 들려준다.
       ui.setStatus('설명하는 중...')
       const explanation = await explainQuestion(level, currentQuestion)
-      ui.setHint(`${explanation.explanationKo} (예: "${explanation.exampleAnswerEn}")`)
+      ui.addAiMessage(`💡 ${explanation.explanationKo} (예: "${explanation.exampleAnswerEn}")`)
       ui.setStatus('학습 세션')
       await speakKorean(explanation.explanationKo)
       await speak(currentQuestion, level)
       continue
     }
 
-    ui.setHint(null)
     const result = await gradeAndContinue(level, history, transcript)
     history.push({ question: currentQuestion, answer: transcript })
     turns.push({
@@ -113,7 +108,11 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
       noResponse: false,
       timestamp: Date.now(),
     })
-    ui.setFeedback(result.correctedSentence, result.errorCount, result.teacherReply)
+    // 오류가 없으면 똑같은 문장을 그대로 다시 보여주지 않는다 — 실제 대화처럼
+    // 교정이 필요할 때만 고쳐 말하고, 그 외엔 리액션으로 자연스럽게 이어간다.
+    const reactionText =
+      result.errorCount > 0 ? `✏️ "${result.correctedSentence}" · ${result.teacherReply}` : result.teacherReply
+    ui.addAiMessage(reactionText)
 
     errorWindow.push(result.errorCount)
     if (errorWindow.length > ROLLING_WINDOW) errorWindow.shift()
@@ -131,9 +130,7 @@ export async function runMainSession(initialLevel: Level, ui: SessionUI): Promis
     }
 
     currentQuestion = result.nextQuestion
-    ui.setQuestion(currentQuestion)
-    // 오류가 없으면 똑같은 문장을 그대로 다시 읽어주지 않는다 — 실제 대화처럼
-    // 교정이 필요할 때만 고쳐 말하고, 그 외엔 리액션+다음 질문으로 자연스럽게 이어간다.
+    ui.addAiMessage(currentQuestion)
     const spokenReply =
       result.errorCount > 0 ? `${result.correctedSentence} ${result.teacherReply}` : result.teacherReply
     await speak(`${spokenReply} ${result.nextQuestion}`, level)

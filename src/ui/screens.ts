@@ -1,12 +1,9 @@
 import type { Level } from '../types'
 
 export interface SessionUI {
-  setQuestion(text: string): void
-  setAnswer(text: string): void
+  addAiMessage(text: string): void
+  addUserMessage(text: string): void
   setStatus(text: string): void
-  setFeedback(correctedSentence: string, errorCount: number, teacherReply: string): void
-  clearFeedback(): void
-  setHint(text: string | null): void
   setTextInputHandler(handler: ((text: string) => void) | null): void
 }
 
@@ -184,28 +181,34 @@ export function renderUnsupported(root: HTMLElement, message: string, onBack: ()
   root.querySelector<HTMLButtonElement>('#back-btn')!.addEventListener('click', onBack, { once: true })
 }
 
+// GitHub 1242★ 오픈소스 HiKid(xiaochong/hi-kid) 참고: 질문 1개를 매번 덮어쓰는 대신
+// 실제 메신저처럼 대화가 쌓이는 채팅 버블 스레드로 보여준다.
 export function renderSession(root: HTMLElement, level: string): SessionUI {
   root.innerHTML = `
     <div class="screen screen-session">
-      <div class="level-badge">${level}</div>
-      <div class="question" id="question-text"></div>
-      <div class="answer" id="answer-text"></div>
-      <div class="feedback" id="feedback-text" style="display:none"></div>
-      <div class="hint-box" id="hint-text" style="display:none"></div>
-      <div class="status" id="status-text"></div>
+      <div class="chat-header">
+        <span class="level-badge">${level}</span>
+        <span class="status" id="status-text"></span>
+      </div>
+      <div class="chat-thread" id="chat-thread"></div>
       <form id="text-answer-form" class="text-answer-form">
         <input id="text-answer-input" class="text-answer-input" type="text" placeholder="말하기 대신 타이핑해도 돼요" autocomplete="off" />
         <button type="submit" class="text-answer-submit">전송</button>
       </form>
     </div>
   `
-  const questionEl = root.querySelector<HTMLDivElement>('#question-text')!
-  const answerEl = root.querySelector<HTMLDivElement>('#answer-text')!
-  const feedbackEl = root.querySelector<HTMLDivElement>('#feedback-text')!
-  const hintEl = root.querySelector<HTMLDivElement>('#hint-text')!
-  const statusEl = root.querySelector<HTMLDivElement>('#status-text')!
+  const threadEl = root.querySelector<HTMLDivElement>('#chat-thread')!
+  const statusEl = root.querySelector<HTMLSpanElement>('#status-text')!
   const formEl = root.querySelector<HTMLFormElement>('#text-answer-form')!
   const inputEl = root.querySelector<HTMLInputElement>('#text-answer-input')!
+
+  function appendBubble(text: string, who: 'ai' | 'user'): void {
+    const bubble = document.createElement('div')
+    bubble.className = `bubble bubble-${who}`
+    bubble.textContent = text
+    threadEl.appendChild(bubble)
+    threadEl.scrollTop = threadEl.scrollHeight
+  }
 
   let currentHandler: ((text: string) => void) | null = null
   formEl.addEventListener('submit', (e) => {
@@ -217,36 +220,10 @@ export function renderSession(root: HTMLElement, level: string): SessionUI {
   })
 
   return {
-    setQuestion: (text) => {
-      questionEl.textContent = text
-      answerEl.textContent = ''
-    },
-    setAnswer: (text) => {
-      answerEl.textContent = text
-    },
+    addAiMessage: (text) => appendBubble(text, 'ai'),
+    addUserMessage: (text) => appendBubble(text, 'user'),
     setStatus: (text) => {
       statusEl.textContent = text
-    },
-    setFeedback: (correctedSentence, errorCount, teacherReply) => {
-      feedbackEl.style.display = 'block'
-      if (errorCount === 0) {
-        feedbackEl.textContent = `💬 ${teacherReply}`
-        feedbackEl.classList.remove('feedback-warn')
-      } else {
-        feedbackEl.textContent = `✏️ "${correctedSentence}" (오류 ${errorCount}개) · 💬 ${teacherReply}`
-        feedbackEl.classList.add('feedback-warn')
-      }
-    },
-    clearFeedback: () => {
-      feedbackEl.style.display = 'none'
-    },
-    setHint: (text) => {
-      if (text) {
-        hintEl.style.display = 'block'
-        hintEl.textContent = `💡 ${text}`
-      } else {
-        hintEl.style.display = 'none'
-      }
     },
     setTextInputHandler: (handler) => {
       currentHandler = handler

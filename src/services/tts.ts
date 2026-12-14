@@ -1,4 +1,5 @@
 import type { Level } from '../types'
+import { getSavedVoice } from '../storage/voicePreference'
 
 const RATE_BY_LEVEL: Record<Level, number> = {
   A1: 0.8,
@@ -20,6 +21,12 @@ if ('speechSynthesis' in window) {
   })
 }
 
+// Some in-app browsers (KakaoTalk/Instagram in-app WebView, etc.) implement
+// `speechSynthesis` only partially or not at all, so `SpeechSynthesisUtterance`
+// itself can be undefined even when the `'speechSynthesis' in window` check above
+// passes.
+const hasSpeechSynthesis = typeof SpeechSynthesisUtterance !== 'undefined'
+
 // 브라우저 기본값은 보통 제일 로봇 같은 레거시 음성이라, 설치돼 있으면 더 자연스러운
 // 뉴럴/프리미엄 음성을 이름으로 찾아서 우선 사용한다. (브라우저·OS별로 설치된 음성이 달라
 // 전부 없을 수도 있으므로 순서대로 시도하고 없으면 그냥 기본값에 맡긴다.)
@@ -40,16 +47,36 @@ const KO_VOICE_PREFERENCE = [
   'Yuna',
 ]
 
-function pickVoice(langPrefix: string, preference: string[]): SpeechSynthesisVoice | undefined {
-  if (!('speechSynthesis' in window)) return undefined
-  const voices = window.speechSynthesis.getVoices()
-  const candidates = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix.toLowerCase()))
+function pickVoice(lang: 'en' | 'ko', preference: string[]): SpeechSynthesisVoice | undefined {
+  const candidates = listVoicesFor(lang)
+
+  // 사용자가 음성 설정 화면에서 직접 고른 음성이 있으면 그걸 최우선으로 쓴다.
+  const saved = getSavedVoice(lang)
+  if (saved) {
+    const savedMatch = candidates.find((v) => v.name === saved)
+    if (savedMatch) return savedMatch
+  }
+
   for (const name of preference) {
     const match = candidates.find((v) => v.name.includes(name))
     if (match) return match
   }
   // 이름 매칭이 안 되면, 로컬 내장 음성보다 더 자연스러운 경우가 많은 원격(서버) 음성을 우선한다.
   return candidates.find((v) => !v.localService) ?? candidates[0]
+}
+
+export function listVoicesFor(lang: 'en' | 'ko'): SpeechSynthesisVoice[] {
+  if (!('speechSynthesis' in window)) return []
+  const langPrefix = lang === 'en' ? 'en' : 'ko'
+  return window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(langPrefix))
+}
+
+export function previewVoice(voice: SpeechSynthesisVoice, sampleText: string): Promise<void> {
+  if (!hasSpeechSynthesis) return Promise.resolve()
+  const utter = new SpeechSynthesisUtterance(sampleText)
+  utter.voice = voice
+  utter.lang = voice.lang
+  return speakUtterance(utter)
 }
 
 let rateOverride: number | null = null
@@ -95,13 +122,6 @@ function speakUtterance(utter: SpeechSynthesisUtterance): Promise<void> {
     }
   })
 }
-
-// Some in-app browsers (KakaoTalk/Instagram in-app WebView, etc.) implement
-// `speechSynthesis` only partially or not at all, so `SpeechSynthesisUtterance`
-// itself can be undefined even when the `'speechSynthesis' in window` check above
-// passes. The constructor call below throws before speakUtterance's own guard
-// ever runs, so it needs its own guard here.
-const hasSpeechSynthesis = typeof SpeechSynthesisUtterance !== 'undefined'
 
 export function speak(text: string, level: Level): Promise<void> {
   if (!hasSpeechSynthesis) return Promise.resolve()

@@ -1,13 +1,27 @@
-import { renderHome, renderLoading, renderSession, renderUnsupported, renderVocabLevelSelect } from '../ui/screens'
+import {
+  renderHome,
+  renderLoading,
+  renderSession,
+  renderUnsupported,
+  renderVocabLevelSelect,
+  renderVoiceSelect,
+} from '../ui/screens'
 import { isSttSupported } from '../services/stt'
+import { listVoicesFor, previewVoice } from '../services/tts'
 import { enableWakeLock, disableWakeLock } from '../services/wakeLock'
 import { clearSavedLevel, getSavedLevel, saveLevel } from '../storage/userLevel'
+import { getSavedVoice, saveVoice } from '../storage/voicePreference'
 import { saveSessionLog } from '../storage/sessionLog'
 import { runPlacementTest } from '../flows/placementTest'
 import { runMainSession } from '../flows/mainSession'
 import { startVocabStudy } from '../flows/vocabStudy'
 import { getLastVocabLevel } from '../storage/vocabProgress'
 import type { Level, SessionLog, TurnRecord } from '../types'
+
+const VOICE_SAMPLE_TEXT: Record<'en' | 'ko', string> = {
+  en: 'Hello! This is how I sound when I speak English.',
+  ko: '안녕하세요! 제가 한국어로 말할 때 이런 목소리예요.',
+}
 
 // IndexedDB can also be blocked in some browser contexts. A logging failure
 // should never take the whole session down, so it's swallowed here.
@@ -84,7 +98,28 @@ export function runApp(root: HTMLElement): void {
           showHome,
         )
       },
+      () => {
+        showVoiceSelect('en')
+      },
     )
+  }
+
+  function showVoiceSelect(lang: 'en' | 'ko'): void {
+    const voices = listVoicesFor(lang).map((v) => ({ name: v.name, lang: v.lang }))
+    renderVoiceSelect(root, lang, voices, getSavedVoice(lang), {
+      onPreview: (name) => {
+        const voice = listVoicesFor(lang).find((v) => v.name === name)
+        if (voice) void previewVoice(voice, VOICE_SAMPLE_TEXT[lang])
+      },
+      onSelect: (name) => {
+        saveVoice(lang, name)
+        showVoiceSelect(lang)
+      },
+      onSwitchLang: (nextLang) => {
+        showVoiceSelect(nextLang)
+      },
+      onBack: showHome,
+    })
   }
 
   async function startSession(): Promise<void> {

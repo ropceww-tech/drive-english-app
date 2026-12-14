@@ -20,9 +20,9 @@ function stepToLevel(step: number): Level {
 }
 
 // TTS 음성이 안 나오는 기기/상황(무음모드 등)에서도 진행 상황을 확인할 수 있도록
-// 한국어 안내는 항상 화면에도 같이 띄운다.
+// 한국어 안내는 항상 채팅창에도 말풍선으로 같이 띄운다.
 async function announceKorean(ui: SessionUI, text: string): Promise<void> {
-  ui.setQuestion(text)
+  ui.addAiMessage(text)
   ui.setStatus('말하는 중...')
   await speakKorean(text)
   ui.setStatus('플레이스먼트 테스트')
@@ -34,20 +34,18 @@ export async function runPlacementTest(ui: SessionUI): Promise<PlacementOutcome>
   const history: ConversationTurn[] = []
 
   ui.setStatus('플레이스먼트 테스트')
-  ui.setHint(null)
   await announceKorean(ui, '이건 시험이 아니라 그냥 대화예요. 편하게 답해주세요.')
 
   let step = 1
   let level = stepToLevel(step)
   let currentQuestion = FIRST_QUESTION
+  ui.addAiMessage(currentQuestion)
 
   while (step <= 7) {
     level = stepToLevel(step)
-    ui.setQuestion(currentQuestion)
     await speak(currentQuestion, level)
 
     const { transcript, noResponse } = await getAnswer(ui)
-    ui.setAnswer(transcript)
 
     if (noResponse) {
       turns.push({
@@ -63,6 +61,7 @@ export async function runPlacementTest(ui: SessionUI): Promise<PlacementOutcome>
       await announceKorean(ui, `당신은 ${finalLevel} 레벨로 시작합니다.`)
       return { aborted: false, level: finalLevel, turns }
     }
+    ui.addUserMessage(transcript)
 
     const command = matchVoiceCommand(transcript)
     if (command === 'stop') {
@@ -85,13 +84,12 @@ export async function runPlacementTest(ui: SessionUI): Promise<PlacementOutcome>
       // 같은 질문을 한국어로 쉽게 설명해주고, 질문/단계는 바꾸지 않은 채 다시 들려준다.
       ui.setStatus('설명하는 중...')
       const explanation = await explainQuestion(level, currentQuestion)
-      ui.setHint(`${explanation.explanationKo} (예: "${explanation.exampleAnswerEn}")`)
+      ui.addAiMessage(`💡 ${explanation.explanationKo} (예: "${explanation.exampleAnswerEn}")`)
       ui.setStatus('플레이스먼트 테스트')
       await speakKorean(explanation.explanationKo)
       continue
     }
 
-    ui.setHint(null)
     const result = await gradeAndContinue(level, history, transcript)
     history.push({ question: currentQuestion, answer: transcript })
     turns.push({
@@ -113,6 +111,7 @@ export async function runPlacementTest(ui: SessionUI): Promise<PlacementOutcome>
     }
 
     currentQuestion = result.nextQuestion
+    ui.addAiMessage(currentQuestion)
     step += 1
   }
 

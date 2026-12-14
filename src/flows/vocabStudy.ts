@@ -5,7 +5,8 @@ import { speak } from '../services/tts'
 import type { Level } from '../types'
 
 const MAX_BOX = 5
-const ADVANCE_DELAY_MS = 1100
+const ADVANCE_DELAY_CORRECT_MS = 1100
+const ADVANCE_DELAY_WRONG_MS = 3200
 
 // Weighted pick that favors low-box (recently missed / not-yet-learned) words.
 // Mastered words (box 5) stay in the pool at a small fixed weight so they
@@ -33,12 +34,15 @@ function shuffle<T>(items: T[]): T[] {
   return copy
 }
 
-function buildChoices(word: VocabWord, pool: VocabWord[]): { choices: string[]; correctIndex: number } {
-  const distractors = shuffle(pool.filter((w) => w.word !== word.word))
-    .slice(0, 3)
-    .map((w) => w.meaning)
-  const options = shuffle([word.meaning, ...distractors])
-  return { choices: options, correctIndex: options.indexOf(word.meaning) }
+function buildChoices(
+  word: VocabWord,
+  pool: VocabWord[],
+): { choices: string[]; infos: VocabWord[]; correctIndex: number } {
+  const distractors = shuffle(pool.filter((w) => w.word !== word.word)).slice(0, 3)
+  const infos = shuffle([word, ...distractors])
+  const choices = infos.map((w) => w.meaning)
+  const correctIndex = infos.findIndex((w) => w.word === word.word)
+  return { choices, infos, correctIndex }
 }
 
 // Tap-only 4지선다 vocab quiz: no mic permission, no speech recognition, no
@@ -63,12 +67,18 @@ export function startVocabStudy(root: HTMLElement, level: Level, onBack: () => v
     ui.setWord(current.word, current.example)
     void speak(current.word, level)
 
-    const { choices, correctIndex } = buildChoices(current, words)
+    const { choices, infos, correctIndex } = buildChoices(current, words)
     ui.setChoices(choices, (selectedIndex) => {
       const correct = selectedIndex === correctIndex
       if (current) progress = recordAnswer(current.word, correct)
-      ui.showResult(selectedIndex, correctIndex)
-      window.setTimeout(advance, ADVANCE_DELAY_MS)
+      // 말해보카처럼 틀렸을 때 "왜" 틀렸는지 설명한다 — 고른 오답이 사실 어느 단어의
+      // 뜻이었는지, 그리고 정답 단어의 뜻과 예문을 함께 보여준다.
+      const explanation = correct
+        ? null
+        : `"${infos[selectedIndex].meaning}"은 "${infos[selectedIndex].word}"의 뜻이에요. ` +
+          `"${current!.word}"는 "${current!.meaning}" — ${current!.example}`
+      ui.showResult(selectedIndex, correctIndex, explanation)
+      window.setTimeout(advance, correct ? ADVANCE_DELAY_CORRECT_MS : ADVANCE_DELAY_WRONG_MS)
     })
   }
 

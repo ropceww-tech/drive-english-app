@@ -9,11 +9,15 @@ export function isSttSupported(): boolean {
   return !!(window.SpeechRecognition || window.webkitSpeechRecognition)
 }
 
+// lang을 'en-US'로 고정했을 때는 사용자가 한국어로 "모르겠어요"라고 말해도 엔진이
+// 비슷하게 들리는 영어 단어들로 억지로 바꿔버려 명령이 전혀 인식되지 않았다.
+// 'ko-KR'로 바꾸면 한국어 명령은 정확히 잡히고, Google 엔진은 섞여 들어오는 영어
+// 문장도 상당 부분 로마자 그대로 받아적어주므로 영어 답변 인식도 크게 나빠지지 않는다.
 function createRecognition(): SpeechRecognitionLike {
   const Ctor = window.SpeechRecognition ?? window.webkitSpeechRecognition
   if (!Ctor) throw new Error('SpeechRecognition unsupported')
   const rec = new Ctor()
-  rec.lang = 'en-US'
+  rec.lang = 'ko-KR'
   rec.continuous = false
   rec.interimResults = true
   rec.maxAlternatives = 1

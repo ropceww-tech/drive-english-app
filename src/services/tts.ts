@@ -20,6 +20,38 @@ if ('speechSynthesis' in window) {
   })
 }
 
+// 브라우저 기본값은 보통 제일 로봇 같은 레거시 음성이라, 설치돼 있으면 더 자연스러운
+// 뉴럴/프리미엄 음성을 이름으로 찾아서 우선 사용한다. (브라우저·OS별로 설치된 음성이 달라
+// 전부 없을 수도 있으므로 순서대로 시도하고 없으면 그냥 기본값에 맡긴다.)
+const EN_VOICE_PREFERENCE = [
+  'Google US English',
+  'Microsoft Aria Online (Natural)',
+  'Microsoft Jenny Online (Natural)',
+  'Microsoft Guy Online (Natural)',
+  'Samantha',
+  'Google UK English Female',
+]
+
+const KO_VOICE_PREFERENCE = [
+  'Google 한국의',
+  'Microsoft SunHi Online (Natural)',
+  'Microsoft InJoon Online (Natural)',
+  '유나',
+  'Yuna',
+]
+
+function pickVoice(langPrefix: string, preference: string[]): SpeechSynthesisVoice | undefined {
+  if (!('speechSynthesis' in window)) return undefined
+  const voices = window.speechSynthesis.getVoices()
+  const candidates = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix.toLowerCase()))
+  for (const name of preference) {
+    const match = candidates.find((v) => v.name.includes(name))
+    if (match) return match
+  }
+  // 이름 매칭이 안 되면, 로컬 내장 음성보다 더 자연스러운 경우가 많은 원격(서버) 음성을 우선한다.
+  return candidates.find((v) => !v.localService) ?? candidates[0]
+}
+
 let rateOverride: number | null = null
 
 export function baseRateFor(level: Level): number {
@@ -76,6 +108,8 @@ export function speak(text: string, level: Level): Promise<void> {
   const utter = new SpeechSynthesisUtterance(text)
   utter.lang = 'en-US'
   utter.rate = baseRateFor(level)
+  const voice = pickVoice('en', EN_VOICE_PREFERENCE)
+  if (voice) utter.voice = voice
   return speakUtterance(utter)
 }
 
@@ -84,5 +118,7 @@ export function speakKorean(text: string): Promise<void> {
   const utter = new SpeechSynthesisUtterance(text)
   utter.lang = 'ko-KR'
   utter.rate = 1.0
+  const voice = pickVoice('ko', KO_VOICE_PREFERENCE)
+  if (voice) utter.voice = voice
   return speakUtterance(utter)
 }

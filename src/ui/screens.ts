@@ -97,7 +97,7 @@ export function renderVocabLevelSelect(
 export interface VocabUI {
   setWord(word: string, example: string): void
   setChoices(choices: string[], onChoose: (index: number) => void): void
-  showResult(selectedIndex: number, correctIndex: number): void
+  showResult(selectedIndex: number, correctIndex: number, explanation: string | null): void
   setProgress(current: number, total: number): void
 }
 
@@ -124,12 +124,14 @@ export function renderVocab(
       </div>
       <div class="vocab-quiz-label">이 단어의 뜻은?</div>
       <div class="vocab-choices" id="vocab-choices"></div>
+      <div class="vocab-explanation" id="vocab-explanation" style="display:none"></div>
     </div>
   `
   const wordEl = root.querySelector<HTMLDivElement>('#vocab-word')!
   const exampleEl = root.querySelector<HTMLDivElement>('#vocab-example')!
   const progressFillEl = root.querySelector<HTMLDivElement>('#vocab-progress-fill')!
   const choicesEl = root.querySelector<HTMLDivElement>('#vocab-choices')!
+  const explanationEl = root.querySelector<HTMLDivElement>('#vocab-explanation')!
 
   root.querySelector<HTMLButtonElement>('#vocab-replay-btn')!.addEventListener('click', handlers.onReplay)
   root.querySelector<HTMLButtonElement>('#vocab-back-btn')!.addEventListener('click', handlers.onBack)
@@ -138,6 +140,7 @@ export function renderVocab(
     setWord: (word, example) => {
       wordEl.textContent = word
       exampleEl.textContent = example
+      explanationEl.style.display = 'none'
     },
     setChoices: (choices, onChoose) => {
       let answered = false
@@ -152,13 +155,19 @@ export function renderVocab(
         })
       })
     },
-    showResult: (selectedIndex, correctIndex) => {
+    showResult: (selectedIndex, correctIndex, explanation) => {
       const buttons = choicesEl.querySelectorAll<HTMLButtonElement>('.choice-btn')
       buttons.forEach((btn, i) => {
         btn.disabled = true
         if (i === correctIndex) btn.classList.add('choice-btn-correct')
         else if (i === selectedIndex) btn.classList.add('choice-btn-wrong')
       })
+      if (explanation) {
+        explanationEl.style.display = 'block'
+        explanationEl.textContent = `💡 ${explanation}`
+      } else {
+        explanationEl.style.display = 'none'
+      }
     },
     setProgress: (current, total) => {
       const pct = total > 0 ? Math.round((current / total) * 100) : 0

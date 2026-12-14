@@ -248,6 +248,40 @@ html, body {
   filter: brightness(0.9);
 }
 
+/* 음성 설정 */
+.screen-voice-select h2 {
+  font-size: 1.4rem;
+}
+
+.voice-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(148, 163, 184, 0.06);
+}
+
+.voice-row-selected {
+  border-color: var(--accent);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.voice-name {
+  flex: 1;
+  text-align: left;
+  font-size: 0.95rem;
+  word-break: break-word;
+}
+
 /* 단어 공부: 레벨 선택 */
 .screen-level-select h2 {
   font-size: 1.4rem;

@@ -22,6 +22,7 @@ export function renderHome(
   onVocab: () => void,
   onResetLevel: () => void,
   onChangeVocabLevel: () => void,
+  onVoiceSettings: () => void,
 ): void {
   const conversationTitle = savedLevel ? '영어 회화 연습' : '레벨 테스트'
   const conversationDesc = savedLevel
@@ -53,6 +54,7 @@ export function renderHome(
       <div class="text-link-row">
         ${savedLevel ? '<button id="reset-level-btn" class="text-link">레벨 다시 측정하기</button>' : ''}
         ${lastVocabLevel ? '<button id="change-vocab-level-btn" class="text-link">단어 레벨 변경</button>' : ''}
+        <button id="voice-settings-btn" class="text-link">음성 설정</button>
       </div>
     </div>
   `
@@ -62,6 +64,9 @@ export function renderHome(
   root
     .querySelector<HTMLButtonElement>('#change-vocab-level-btn')
     ?.addEventListener('click', onChangeVocabLevel, { once: true })
+  root.querySelector<HTMLButtonElement>('#voice-settings-btn')!.addEventListener('click', onVoiceSettings, {
+    once: true,
+  })
 }
 
 export function renderVocabLevelSelect(
@@ -160,6 +165,66 @@ export function renderVocab(
       progressFillEl.style.width = `${pct}%`
     },
   }
+}
+
+export interface VoiceOption {
+  name: string
+  lang: string
+}
+
+// 기기마다 설치된 음성이 달라 자동 선택만으로는 한계가 있다. 목록을 직접 보여주고
+// 하나씩 들어본 뒤 고르게 한다.
+export function renderVoiceSelect(
+  root: HTMLElement,
+  lang: 'en' | 'ko',
+  voices: VoiceOption[],
+  savedName: string | null,
+  handlers: {
+    onPreview: (name: string) => void
+    onSelect: (name: string) => void
+    onSwitchLang: (lang: 'en' | 'ko') => void
+    onBack: () => void
+  },
+): void {
+  const title = lang === 'en' ? '영어 음성 선택' : '한국어 음성 선택'
+  const otherLang = lang === 'en' ? 'ko' : 'en'
+  const otherLabel = lang === 'en' ? '한국어 음성 보기' : '영어 음성 보기'
+  root.innerHTML = `
+    <div class="screen screen-voice-select">
+      <h2>${title}</h2>
+      <button id="voice-switch-lang-btn" class="text-link">${otherLabel}</button>
+      ${
+        voices.length === 0
+          ? '<p class="hint">이 브라우저에는 선택 가능한 음성이 없어요. 기본 음성으로 재생됩니다.</p>'
+          : '<p class="hint">하나씩 눌러서 들어보고, 마음에 드는 음성의 "이걸로 쓰기"를 누르세요.</p>'
+      }
+      <div class="voice-list">
+        ${voices
+          .map(
+            (v, i) => `
+          <div class="voice-row ${v.name === savedName ? 'voice-row-selected' : ''}" data-index="${i}">
+            <button class="icon-btn voice-preview-btn" data-index="${i}" aria-label="미리듣기">🔊</button>
+            <span class="voice-name">${v.name}${v.name === savedName ? ' ✓' : ''}</span>
+            <button class="text-link voice-select-btn" data-index="${i}">이걸로 쓰기</button>
+          </div>`,
+          )
+          .join('')}
+      </div>
+      <button id="voice-back-btn" class="secondary-btn">뒤로</button>
+    </div>
+  `
+  root.querySelectorAll<HTMLButtonElement>('.voice-preview-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onPreview(voices[Number(btn.dataset.index)].name))
+  })
+  root.querySelectorAll<HTMLButtonElement>('.voice-select-btn').forEach((btn) => {
+    btn.addEventListener('click', () => handlers.onSelect(voices[Number(btn.dataset.index)].name))
+  })
+  root.querySelector<HTMLButtonElement>('#voice-back-btn')!.addEventListener('click', handlers.onBack, {
+    once: true,
+  })
+  root
+    .querySelector<HTMLButtonElement>('#voice-switch-lang-btn')!
+    .addEventListener('click', () => handlers.onSwitchLang(otherLang), { once: true })
 }
 
 export function renderLoading(root: HTMLElement, message: string): void {
